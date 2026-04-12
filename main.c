@@ -1,12 +1,13 @@
-#include <stdio.h> // Thư viện để in (printf) và nhập (scanf).
-#include <stdlib.h> // Thư viện quản lý bộ nhớ.
-#include <string.h> // Thư viện xử lý chuỗi.
-#include "event_queue.h" // Nạp các quy tắc về hàng đợi sự kiện.
-#include "log_manager.h" // Nạp các quy tắc về lưu/đọc file.
+#include <stdio.h>      //Standard I/O library for console interaction (printf, scanf)
+#include <stdlib.h>     //Standard library for memory management (malloc, free)
+#include <string.h>     //String manipulation functions
+#include "event_queue.h" //Includes the structural definitions and queue logic
+#include "log_manager.h" //Includes the File I/O management logic
 
+//Display the interactive User Interface
 void print_menu() {
     printf("\n=========================================\n");
-    printf("      SECURITY EVENT MANAGER (SIEM)      \n");
+    printf("     SECURITY EVENT MANAGER (SIEM)       \n");
     printf("=========================================\n");
     printf("1. Show Dashboard (Active Threats)\n");
     printf("2. Add Manual Alert\n");
@@ -16,78 +17,96 @@ void print_menu() {
     printf("Your choice: ");
 }
 
+//CRITICAL UTILITY: Input Buffer Flusher
+//Prevents input skipping by consuming leftover characters (like '\n' from the Enter key)
 void clear_input_buffer() {
     int c;
     while ((c = getchar()) != '\n' && c != EOF);
 }
 
 int main() {
-    SecurityEvent* queue_head = NULL; // Khởi tạo con trỏ đầu hàng đợi là rỗng.
-    SecurityEvent* queue_tail = NULL; // Khởi tạo con trỏ cuối hàng đợi là rỗng.
+    //Initialize the Priority Queue as completely empty
+    SecurityEvent* queue_head = NULL;
+    SecurityEvent* queue_tail = NULL;
 
     printf("\n[SYSTEM BOOT] Starting...\n");
-    // Nạp dữ liệu cũ từ file CSV vào RAM ngay khi mở máy.
+
+    //DATA PERSISTENCE: Restore previous system state from the disk to RAM upon booting
+    //We pass the addresses (&) so the function can modify the actual head/tail pointers
     load_raw_logs(&queue_head, &queue_tail, "incident_report.csv");
 
     int choice;
+    //The Main Application Loop
     do {
-        print_menu();// In bảng lựa chọn 1-5 ra màn hình.
-        if (scanf("%d", &choice) != 1) {// Kiểm tra nếu người dùng không nhập số.
+        print_menu();
+
+        //INPUT VALIDATION: Ensure the user inputs an integer, not a character/string
+        if (scanf("%d", &choice) != 1) {
             printf("[ERROR] Please enter a valid number!\n");
-            clear_input_buffer(); // Dọn dẹp để không bị lặp vô hạn.
+            clear_input_buffer(); // Clear the invalid string to prevent an infinite loop
             choice = 0;
             continue;
         }
-        clear_input_buffer();// Dọn dẹp sau khi nhập lựa chọn thành công.
+        clear_input_buffer(); // Clean up the trailing '\n' after a successful number input
 
+        //Process the user's choice
         switch (choice) {
             case 1:
-                display_active_threats(queue_head); // Gọi hàm duyệt danh sách và in ra bảng.
+                //Traverse the linked list and print the formatted table
+                display_active_threats(queue_head);
                 break;
+
             case 2: {
                 int id, severity;
                 char type[100];
 
-                // 1. Nhập ID
+                //STEP 1: Input the Event ID
                 printf("Enter Event ID (Integer > 0): ");
                 if (scanf("%d", &id) != 1) {
                     printf("[ERROR] Invalid ID.\n");
                     clear_input_buffer();
                     break;
                 }
-                clear_input_buffer(); // Dọn dẹp sau khi nhập số
+                clear_input_buffer(); // Clean up immediately after reading the number
 
-                // 2. Nhập Threat Type (Đưa lên trước Severity cho an toàn)
+                //STEP 2: Input the Threat Type (String)
+                //Positioned BEFORE Severity to avoid buffer interference from failed integer inputs
                 printf("Enter Threat Type (e.g., Malware_AI): ");
-                scanf("%99s", type);
-                clear_input_buffer(); // Dọn dẹp ngay sau khi nhập chuỗi
+                //SCANSET FIX: " %99[^\n]" reads up to 99 characters including spaces until 'Enter' is pressed.
+                //The leading space in the format string safely ignores any leftover whitespaces.
+                scanf(" %99[^\n]", type);
+                clear_input_buffer();
 
-                // 3. Nhập Severity (Dùng vòng lặp bẫy lỗi)
+                //STEP 3: Input the Severity with a strict Validation Loop
                 while (1) {
                     printf("Enter Severity (1-Low, 2-Med, 3-High): ");
+                    //Catch non-integer inputs
                     if (scanf("%d", &severity) != 1) {
                         printf("[ERROR] Invalid input. Please enter a number (1, 2, or 3).\n");
                         clear_input_buffer();
-                        continue;
+                        continue; // Force the user to try again
                     }
                     clear_input_buffer();
 
+                    //Boundary Check
                     if (severity >= 1 && severity <= 3) {
-                        break; // Hợp lệ thì thoát
+                        break; // Valid input, break out of the infinite loop
                     } else {
                         printf("[ERROR] Severity must be between 1 and 3!\n");
                     }
                 }
 
-                // 4. Gọi hàm chèn
+                //STEP 4: Package the validated data and insert it into the Priority Queue
                 if (priority_enqueue_event(&queue_head, &queue_tail, id, type, severity) == SUCCESS) {
                     printf(">> Alert successfully added!\n");
                 }
                 break;
             }
             case 3:
-                process_next_event(&queue_head, &queue_tail); //Lấy phần tử đầu tiên (ưu tiên cao nhất) ra, in thông tin xử lý và xóa khỏi RAM.
+                //DEQUEUE: Extract the highest priority element (the Head) from RAM and process it
+                process_next_event(&queue_head, &queue_tail);
                 break;
+
             case 4: {
                 int id;
                 printf("Enter False Positive Event ID to remove: ");
@@ -96,16 +115,25 @@ int main() {
                     clear_input_buffer();
                     break;
                 }
+                //Two-pointer deletion technique
                 remove_false_positive(&queue_head, &queue_tail, id);
                 break;
             }
             case 5:
                 printf("\n[SHUTDOWN] Closing system...\n");
-                save_incident_report(queue_head, "incident_report.csv");// 1. Ghi toàn bộ danh sách đang có trên RAM vào file CSV để lưu trữ.
-                clear_all_events(&queue_head, &queue_tail);// 2. Giải phóng sạch sẽ RAM để trả lại cho máy tính (Chống rò rỉ bộ nhớ).
+
+                //SYSTEM SHUTDOWN PROTOCOL: Save -> Free -> Exit
+
+                //1. Serialization: Write the entire current RAM state into the CSV file for permanent storage
+                save_incident_report(queue_head, "incident_report.csv");
+
+                //2. Strict Memory Cleanup: Deallocate every node to return memory to the OS (Prevent Memory Leaks)
+                clear_all_events(&queue_head, &queue_tail);
+
                 printf(">> Memory cleared.\n");
                 printf("System safely shut down. Goodbye!\n");
                 break;
+
             default:
                 if(choice != 0) {
                     printf("Invalid choice. Please select 1-5.\n");
@@ -113,5 +141,5 @@ int main() {
         }
     } while (choice != 5);
 
-    return 0;
+    return 0; //Return 0 indicates successful execution to the operating system
 }

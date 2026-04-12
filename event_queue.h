@@ -1,27 +1,33 @@
 #ifndef EVENT_QUEUE_H
 #define EVENT_QUEUE_H
-// Dinh nghia cac hang so trang thai de code de doc hon
+//Define status constants for better code readability
 #define SUCCESS 1
 #define FAILURE 0
 
+/**
+ * SECURITY EVENT NODE STRUCTURE
+ * This represents a single node in the Singly Linked List priority queue.
+ */
 typedef struct SecurityEvent {
-    int event_id; // ID duy nhat cua su kien
-    char timestamp[25]; // Chuoi chua thoi gian xay ra su kien
-    char* threat_type; // Con tro kieu char de cap phat bo nho dong cho ten moi de doa
-    int severity_level; // Muc do uu tien (1: Thap, 2: Trung binh, 3: Khan cap)
-    struct SecurityEvent* next; // Con tro tro den Node ke tiep trong hang doi
+    int event_id;//Unique identifier for the security event
+    char timestamp[32];//String array to store the exact time of occurrence
+    char* threat_type;//Character pointer for dynamic memory allocation of the threat name
+    int severity_level;//Priority level (1: Low, 2: Medium, 3: High/Critical)
+    struct SecurityEvent* next; //Pointer to the next Node in the linked list queue
 } SecurityEvent;
-
-int is_empty(SecurityEvent* head);// Kiem tra hang doi co dang trong hay khong
-SecurityEvent* find_event_by_id(SecurityEvent* head, int id);// Tim kiem mot su kien trong danh sach dua tren ID
-
-// Them mot su kien moi vao hang doi dua tren muc do uu tien (Priority Enqueue)
-// Dung con tro cap 2 de co the cap nhat truc tiep Head va Tail tai ham main
+//Check if the priority queue is currently empty
+int is_empty(SecurityEvent* head);
+//Search for a specific event in the linked list based on its ID
+SecurityEvent* find_event_by_id(SecurityEvent* head, int id);
+//Insert a new event into the queue based on its priority level (Priority Enqueue)
+//Uses double pointers (**head, **tail) to directly update the pointers in the main function
 int priority_enqueue_event(SecurityEvent** head, SecurityEvent** tail, int id, const char* type, int severity);
-
-int process_next_event(SecurityEvent** head, SecurityEvent** tail);// Lay su kien uu tien cao nhat ra khoi hang doi de xu ly (Dequeue)
-int remove_false_positive(SecurityEvent** head, SecurityEvent** tail, int id);// Xoa mot su kien khoi danh sach (dung trong truong hop bao dong gia)
-void display_active_threats(SecurityEvent* head);// Hien thi toan bo cac su kien dang cho xu ly ra man hinh
-int clear_all_events(SecurityEvent** head, SecurityEvent** tail);// Giai phong toan bo bo nho RAM da cap phat cho danh sach truoc khi thoat chuong trinh
-
+//Extract the highest priority event from the queue for processing (Dequeue)
+int process_next_event(SecurityEvent** head, SecurityEvent** tail);
+//Remove a specific event from the list without processing it (used for false positive alerts)
+int remove_false_positive(SecurityEvent** head, SecurityEvent** tail, int id);
+//Display all pending active threats currently in the queue to the dashboard
+void display_active_threats(SecurityEvent* head);
+//Deallocate all dynamically allocated RAM for the entire linked list before program termination
+int clear_all_events(SecurityEvent** head, SecurityEvent** tail);
 #endif
